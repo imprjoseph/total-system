@@ -15,13 +15,16 @@ function makeContext() {
   const writes = [];
 
   const range = (r, c) => ({
+    setNumberFormat() {},
     setValue(v) { values[r - 1][c - 1] = v; writes.push([r, c, v]); },
     setValues(rows) { values[r - 1] = rows[0].slice(); writes.push([r, c, rows[0]]); },
   });
   const sheet = {
     getDataRange: () => ({ getValues: () => values.map(row => row.slice()) }),
     getRange: range,
-    getLastRow: () => values.length,
+    // 和真的一樣：核取方塊讓空列也算有資料
+    getLastRow: () => 1000,
+    getMaxRows: () => 1000,
   };
 
   const Utilities = {
@@ -39,14 +42,16 @@ function makeContext() {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
     CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
-    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => sheet }) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => sheet, getId: () => 'SRC' }) },
+    fetches: [],
+    UrlFetchApp: { fetch: (url, o) => { ctx.fetches.push({ url, o }); return { getContentText: () => JSON.stringify({ ok: true, data: { from: 'office' } }) }; } },
     ContentService: {
       MimeType: { JSON: 'json' },
       createTextOutput: (text) => ({ text, setMimeType() { return this; } }),
     },
   };
   vm.createContext(ctx);
-  ['Code.js', 'Admin.js', 'Setup.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '../src', f), 'utf8'), ctx, { filename: f }));
+  ['Code.js', 'Admin.js', 'Setup.js', 'Forward.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '../src', f), 'utf8'), ctx, { filename: f }));
   props.TOKEN_SECRET = 'test-secret';
 
   const header = vm.runInContext('BASE_COLUMNS.concat(SYSTEM_COLUMNS)', ctx);
@@ -68,6 +73,23 @@ function makeContext() {
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
+
+test('併入公司系統：只有帳號管理員能切換；切換前照舊，切換後全部轉送到固定網址', () => {
+  const { ctx, post, props } = makeContext();
+  const amy = post({ action: 'login', account: 'amy', password: '0123ab' }).data.token;
+  const boss = post({ action: 'login', account: 'boss', password: 'boss123' }).data.token;
+  assert.strictEqual(post({ action: 'merge.info', token: amy }).error.code, 'FORBIDDEN');
+  assert.strictEqual(post({ action: 'merge.enable', token: amy }).error.code, 'FORBIDDEN');
+  assert.strictEqual(post({ action: 'merge.info', token: boss }).data.sheetId, 'SRC');
+  assert.strictEqual(ctx.fetches.length, 0);
+  assert.strictEqual(post({ action: 'merge.enable', token: boss, url: 'https://evil.example' }).ok, true);
+  assert.strictEqual(props.FORWARD, '1');
+  const res = post({ action: 'login', account: 'amy', password: ' x ' });
+  assert.deepStrictEqual(res, { ok: true, data: { from: 'office' } });
+  const last = ctx.fetches[ctx.fetches.length - 1];
+  assert.ok(last.url.indexOf('https://script.google.com/') === 0);
+  assert.deepStrictEqual(JSON.parse(last.o.payload), { action: 'auth', auth: { action: 'login', account: 'amy', password: ' x ' }, proxied: true });
+});
 
 test('登入成功：帳號不分大小寫，回傳憑證與角色', () => {
   const { post } = makeContext();

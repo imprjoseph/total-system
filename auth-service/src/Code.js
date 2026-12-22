@@ -71,6 +71,8 @@ function doPost(e) {
   } catch (err) {
     return json_(fail_('VALIDATION', '請求格式錯誤'));
   }
+  // 帳號資料已併入公司系統資料庫：全部轉送過去，其他系統的網址不必改
+  if (String(body.action || '').indexOf('merge.') !== 0 && forwarding_()) return forward_(body);
   try {
     return json_({ ok: true, data: route_(body.action, body) });
   } catch (err) {
@@ -90,6 +92,8 @@ function route_(action, b) {
     case 'admin.save': return adminSave_(b.token, b.account, b.isNew, b.password);
     case 'admin.resetPassword': return adminResetPassword_(b.token, b.account, b.password);
     case 'directory': return directory_(b.token, b.system);
+    case 'merge.info': return mergeInfo_(b.token);
+    case 'merge.enable': return mergeEnable_(b.token);
   }
   throw new AuthError('VALIDATION', '不支援的動作');
 }

@@ -57,6 +57,18 @@
 
 錯誤格式：`{ ok:false, error:{ code, message } }`。code 有 VALIDATION、AUTH、LOCKED、DISABLED、TOKEN、FORBIDDEN、LOCK、INTERNAL。
 
+## 併入公司系統資料庫
+
+帳號資料可以併入 impr-office 的資料庫，之後本服務只負責轉送（`Forward.js`），其他系統的網址不變。順序不能顛倒：
+
+1. 推送程式後，擁有者在編輯器執行一次 `authorizeForward`，同意連線外部服務。沒授權就部署，所有系統會無法登入。
+2. 重新部署（`redeploy`）。此時還沒切換，登入照舊。
+3. 帳號管理員在公司系統「系統設定 → 帳號資料」按「合併帳號資料」。
+
+- 還原：這裡的指令碼屬性刪掉 `FORWARD`，公司系統的刪掉 `ACCOUNTS_LOCAL`（合併後改過的密碼和帳號不會帶回來）。
+- 合併後不能刪除「imPR 帳號中心」試算表：這個服務的程式綁在上面，刪掉後其他系統都不能登入。
+- 緊急登出所有人：合併後要刪掉公司系統的 `ACCOUNT_TOKEN_SECRET` 並換成新的亂數，`rotateSecret` 不再有作用。
+
 ## 部署與測試
 
 ```bash

@@ -58,7 +58,11 @@ function adminSave_(token, input, isNew, password) {
       return existing ? existing[h] : '';
     });
     const sheet = sheet_();
-    const rowNumber = existing ? existing.rowNumber : sheet.getLastRow() + 1;
+    // 不用 getLastRow：啟用、管理員欄整欄都有核取方塊，空列也會被算成有資料
+    const rowNumber = existing ? existing.rowNumber : table.rows.reduce((m, r) => Math.max(m, r.rowNumber), 1) + 1;
+    if (rowNumber > sheet.getMaxRows()) sheet.insertRowAfter(sheet.getMaxRows());
+    // 密碼欄維持純文字，否則 0123 會變成數字 123
+    sheet.getRange(rowNumber, table.columns.password).setNumberFormat('@');
     sheet.getRange(rowNumber, 1, 1, values.length).setValues([values]);
     const saved = findAccount_(data.account);
     return Object.assign(publicUser_(saved), { active: saved.active, note: String(saved.note || '') });
